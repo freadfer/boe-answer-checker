@@ -1,6 +1,6 @@
 import unittest
 
-from boe_answer_checker.boe import xml_to_text
+from boe_answer_checker.boe import parse_index_xml, resolve_article_block, xml_to_text
 from boe_answer_checker.citations import extract_article_refs, extract_boe_ids, extract_quotes
 from boe_answer_checker.verify import normalize, verify_answer
 
@@ -43,6 +43,28 @@ class TestVerify(unittest.TestCase):
     def test_xml_to_text(self):
         payload = b"<norma><bloque><p>Articulo 14</p><p>Iguales ante la ley</p></bloque></norma>"
         self.assertIn("Iguales ante la ley", xml_to_text(payload))
+
+    def test_xml_to_text_uses_latest_version_only(self):
+        payload = (
+            b"<bloque><version><p>Redaccion antigua</p></version>"
+            b"<version><p>Redaccion vigente</p></version></bloque>"
+        )
+        text = xml_to_text(payload)
+        self.assertIn("Redaccion vigente", text)
+        self.assertNotIn("Redaccion antigua", text)
+
+    def test_resolves_article_and_bis_from_index(self):
+        payload = (
+            "<response><data>"
+            "<bloque><id>a14</id><titulo>Artículo 14</titulo></bloque>"
+            "<bloque><id>a14bis</id><titulo>Artículo 14 bis</titulo></bloque>"
+            "</data></response>"
+        ).encode()
+        blocks = parse_index_xml(payload)
+        self.assertEqual(resolve_article_block(blocks, "14").id, "a14")
+        self.assertEqual(resolve_article_block(blocks, "14 bis").id, "a14bis")
+        with self.assertRaises(LookupError):
+            resolve_article_block(blocks, "99")
 
 
 if __name__ == "__main__":
