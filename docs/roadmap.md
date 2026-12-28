@@ -2,7 +2,6 @@
 
 ## Próximos pasos
 
-- Resolver automáticamente el bloque de un artículo a partir del índice de la norma.
 - Comparar una respuesta con varias normas y mostrar la mejor fuente por afirmación.
 - Añadir evaluación con preguntas y respuestas revisadas por juristas.
 - Detectar citas a normas derogadas o modificadas después de una fecha.
