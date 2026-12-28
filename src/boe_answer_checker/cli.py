@@ -7,7 +7,9 @@ import json
 import sys
 from pathlib import Path
 
-from .boe import fetch_text, official_url
+from datetime import date
+
+from .boe import fetch_index, fetch_text, official_url, resolve_article_block
 from .verify import verify_answer
 
 
@@ -54,7 +56,9 @@ def build_parser() -> argparse.ArgumentParser:
     source = check.add_mutually_exclusive_group(required=True)
     source.add_argument("--source-file", help="Archivo local con el texto de la fuente")
     source.add_argument("--boe-id", help="Identificador, por ejemplo BOE-A-1978-31229")
-    check.add_argument("--block", help="Bloque del BOE, por ejemplo a14")
+    selector = check.add_mutually_exclusive_group()
+    selector.add_argument("--block", help="Bloque del BOE, por ejemplo a14")
+    selector.add_argument("--article", help="Artículo a resolver desde el índice, por ejemplo 14 o '14 bis'")
     check.add_argument("--json", action="store_true", help="Salida JSON")
     return parser
 
@@ -66,9 +70,23 @@ def main(argv: list[str] | None = None) -> int:
         source_text = Path(args.source_file).read_text(encoding="utf-8")
         source_label = args.source_file
     else:
-        source_text = fetch_text(args.boe_id, args.block)
+        block_id = args.block
+        article = None
+        if args.article:
+            block = resolve_article_block(fetch_index(args.boe_id), args.article)
+            block_id = block.id
+            article = args.article
+        source_text = fetch_text(args.boe_id, block_id)
         source_label = official_url(args.boe_id)
     report = verify_answer(answer, source_text, source_label)
+    if not args.source_file:
+        report["boe"] = {
+            "id": args.boe_id.upper(),
+            "article": article,
+            "block": block_id,
+            "consulted_on": date.today().isoformat(),
+            "official_url": source_label,
+        }
     if question:
         report["question"] = question
     if args.json:
