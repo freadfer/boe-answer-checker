@@ -1,0 +1,81 @@
+# BOE Answer Checker
+
+Herramienta abierta para **cotejar respuestas jurídicas españolas con legislación consolidada del BOE** antes de confiar en ellas.
+
+Nació de una pregunta práctica: si una IA responde una cuestión de derecho español, ¿podemos comprobar de forma transparente qué afirmaciones tienen apoyo en la fuente, qué citas son literales y qué plazos o cifras se ha inventado?
+
+> No es un examinador que ponga nota definitiva ni asesoramiento jurídico. Es una capa de verificación previa: separa lo apoyado por el texto, lo que debe revisar una persona y lo que no encuentra apoyo suficiente.
+
+## Qué comprueba
+
+- Identificadores BOE citados, por ejemplo `BOE-A-1978-31229`.
+- Referencias a artículos.
+- Si las citas entre comillas aparecen literalmente en la fuente.
+- Cobertura textual de cada afirmación frente a la norma.
+- Números y plazos mencionados en la respuesta que no aparecen en la fuente.
+- Informe legible o JSON para integrarlo en otros flujos.
+
+No usa un modelo de IA para juzgar a otro modelo. La primera versión es deliberadamente transparente y reproducible: normalización, tokens, citas exactas y reglas explícitas.
+
+## Ejemplo rápido
+
+```bash
+PYTHONPATH=src python -m boe_answer_checker.cli check \
+  --answer examples/answer-supported.json \
+  --source-file examples/source-constitucion-art14.txt
+```
+
+Para consultar directamente la API oficial de legislación consolidada:
+
+```bash
+PYTHONPATH=src python -m boe_answer_checker.cli check \
+  --answer examples/answer-supported.json \
+  --boe-id BOE-A-1978-31229 \
+  --block a14
+```
+
+Salida JSON:
+
+```bash
+PYTHONPATH=src python -m boe_answer_checker.cli check \
+  --answer examples/answer-unsupported.json \
+  --source-file examples/source-constitucion-art14.txt \
+  --json
+```
+
+## Instalación
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .
+boe-answer-checker check --answer examples/answer-supported.json \
+  --source-file examples/source-constitucion-art14.txt
+```
+
+Requiere Python 3.11 o superior y no tiene dependencias externas.
+
+## Fuente y límites
+
+La herramienta usa la API de datos abiertos de legislación consolidada de la Agencia Estatal Boletín Oficial del Estado. El texto consolidado tiene carácter informativo y no sustituye la publicación oficial. Para fines jurídicos debe consultarse el BOE y valorar vigencia, contexto, interpretación, jurisprudencia y aplicabilidad al caso.
+
+Consulta:
+
+- [Metodología](docs/metodologia.md)
+- [Fuentes y límites](docs/fuentes-y-limites.md)
+- [Hoja de ruta](docs/roadmap.md)
+
+## Casos de uso
+
+- Revisar respuestas de IA antes de usarlas en estudio o trabajo.
+- Preparar exámenes con preguntas, respuesta candidata y fuente esperada.
+- Detectar citas inventadas, plazos no apoyados y afirmaciones demasiado seguras.
+- Crear conjuntos de evaluación para sistemas jurídicos con trazabilidad a la fuente.
+
+## English summary
+
+An open-source checker for Spanish legal answers. It compares claims and quotations with consolidated legislation from Spain's official gazette (BOE), flags unsupported numbers and deadlines, and produces a transparent report for human review. It does not replace legal judgment.
+
+## Licencia
+
+MIT. Consulta [LICENSE](LICENSE).
