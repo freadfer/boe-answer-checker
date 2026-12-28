@@ -31,7 +31,7 @@ Para consultar directamente la API oficial de legislación consolidada:
 PYTHONPATH=src python -m boe_answer_checker.cli check \
   --answer examples/answer-supported.json \
   --boe-id BOE-A-1978-31229 \
-  --block a14
+  --article 14
 ```
 
 Salida JSON:
