@@ -15,6 +15,10 @@ Una respuesta jurídica no debería aceptarse porque suena bien. Debe poder most
 6. Se verifica si cada cita entre comillas existe literalmente.
 7. Se clasifica cada afirmación como apoyada, a revisar o sin apoyo suficiente.
 
+## Redacción vigente
+
+La API devuelve todas las redacciones de cada artículo. Se usa la última publicada entre las que ya han entrado en vigor, y se descartan las notas editoriales del BOE. Si dos reformas se solapan, compruébalo en el BOE: la elección es automática.
+
 ## Umbrales iniciales
 
 - **Apoyada:** cobertura textual igual o superior al 65 %, sin números ausentes y con la misma negación que la fuente.
@@ -27,6 +31,6 @@ Son umbrales de triaje, no una medida de verdad jurídica. Una paráfrasis corre
 
 - No interpreta normas ni resuelve conflictos entre fuentes.
 - No comprueba jurisprudencia.
-- No decide vigencia temporal ni régimen transitorio.
+- No comprueba la redacción vigente en una fecha pasada ni el régimen transitorio.
 - No sustituye la lectura completa de la norma.
 - No debe usarse para calificar automáticamente a una persona sin revisión humana.

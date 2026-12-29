@@ -45,11 +45,14 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9ñ ]+", " ", without_marks)).strip()
 
 
+NORMALIZED_STOPWORDS = {normalize(word) for word in STOPWORDS}
+
+
 def content_tokens(text: str) -> set[str]:
     return {
         token
         for token in TOKEN_RE.findall(text.lower())
-        if len(token) > 2 and normalize(token) not in {normalize(word) for word in STOPWORDS}
+        if len(token) > 2 and normalize(token) not in NORMALIZED_STOPWORDS
     }
 
 
@@ -97,10 +100,10 @@ def has_negation(text: str) -> bool:
     return bool(NEGATION_RE.search(normalize(text)))
 
 
-def negation_differs(claim: str, source: str) -> bool:
+def negation_differs(claim: str, source_sentences: list[tuple[str, set[str]]]) -> bool:
     """¿Niega la afirmación lo que la frase más parecida de la fuente afirma, o al revés?"""
     tokens = content_tokens(claim)
-    best = max(split_sentences(source), key=lambda s: len(tokens & content_tokens(s)), default="")
+    best, _ = max(source_sentences, key=lambda item: len(tokens & item[1]), default=("", set()))
     return has_negation(claim) != has_negation(best)
 
 
@@ -141,17 +144,18 @@ def check_quotes(answer: str, source: str) -> list[QuoteCheck]:
 def check_claims(answer: str, source: str) -> list[ClaimCheck]:
     source_tokens = content_tokens(source)
     source_numbers = extract_numbers(source)
+    source_sentences = [(sentence, content_tokens(sentence)) for sentence in split_sentences(source)]
     checks = []
     for claim in split_claims(answer):
-        tokens = content_tokens(claim)
-        matched = sorted(tokens & source_tokens)
-        coverage = len(matched) / len(tokens) if tokens else 0.0
-        # Los números de una cita BOE o de la referencia al artículo identifican
-        # la fuente; no son datos sustantivos que deban aparecer en el texto.
+        # La cita BOE y la referencia al artículo identifican la fuente; ni sus
+        # palabras ni sus números son contenido que deba aparecer en el texto.
         claim_without_citations = re.sub(r"\bBOE-A-\d{4}-\d+\b", "", claim, flags=re.IGNORECASE)
         claim_without_citations = ARTICLE_RE.sub("", claim_without_citations)
+        tokens = content_tokens(claim_without_citations)
+        matched = sorted(tokens & source_tokens)
+        coverage = len(matched) / len(tokens) if tokens else 0.0
         missing_numbers = sorted(extract_numbers(claim_without_citations) - source_numbers)
-        mismatch = negation_differs(claim, source)
+        mismatch = negation_differs(claim, source_sentences)
         if missing_numbers or coverage < 0.35:
             status = "unsupported"
         elif coverage >= 0.65 and not mismatch:

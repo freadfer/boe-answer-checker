@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 BOE_ID_RE = re.compile(r"\bBOE-A-\d{4}-\d+\b", re.IGNORECASE)
-_ARTICLE_NUMBER = r"\d+(?:\s*(?:bis|ter|quater)\b)?(?:\.\d+)*"
+_ARTICLE_NUMBER = r"\d+(?:\s*(?:bis|ter|qu[aá]ter|quinquies|sexies|septies|octies|nonies|decies)\b)?(?:\.\d+)*"
 # Admite «art. 14», «artículo 14 bis» y listas como «arts. 394, 395 y 245».
 ARTICLE_RE = re.compile(
     rf"\bart(?:ículos?|s?\.)\s*({_ARTICLE_NUMBER}(?:\s*(?:,|y|e|o|a)\s*{_ARTICLE_NUMBER})*)",

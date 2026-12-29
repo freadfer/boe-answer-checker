@@ -8,6 +8,9 @@ import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from datetime import date
+
+from .verify import NUMBER_WORDS
 
 BASE_URL = "https://www.boe.es/datosabiertos/api/legislacion-consolidada"
 BOE_ID_RE = re.compile(r"^BOE-A-\d{4}-\d+$")
@@ -65,11 +68,29 @@ def parse_index_xml(payload: bytes) -> list[Block]:
     return blocks
 
 
+_TITLE_WORDS = {
+    **NUMBER_WORDS, "uno": 1, "primero": 1, "segundo": 2, "tercero": 3, "cuarto": 4,
+    "quinto": 5, "sexto": 6, "septimo": 7, "octavo": 8, "noveno": 9, "decimo": 10,
+}
+
+
+def _title_in_digits(title: str) -> str:
+    """«Artículo ciento ochenta y tres», como los titula la LOPJ, pasa a «articulo 183»."""
+    total, rest = 0, []
+    for word in _normalize_label(title).removeprefix("articulo ").split():
+        if word in _TITLE_WORDS:
+            total += _TITLE_WORDS[word]
+        elif word != "y":
+            rest.append(word)
+    return " ".join(["articulo", *([str(total)] if total else []), *rest])
+
+
 def resolve_article_block(blocks: list[Block], article: str) -> Block:
     """Resuelve «14» o «14 bis» al bloque cuyo título es ese artículo."""
     wanted = _normalize_label(f"articulo {article}")
     for block in blocks:
-        if _normalize_label(block.title) == wanted:
+        label = _normalize_label(block.title)
+        if label == wanted or (label.startswith("articulo ") and _title_in_digits(block.title) == wanted):
             return block
     raise LookupError(f"No se encontró el artículo {article} en el índice del BOE")
 
@@ -80,15 +101,38 @@ def fetch_index(boe_id: str, timeout: float = 20.0) -> list[Block]:
     return parse_index_xml(payload)
 
 
-def xml_to_text(payload: bytes) -> str:
-    """Extrae texto legible, con solo la última versión de cada bloque."""
+def _current_version(versions: list[ET.Element], today: str) -> ET.Element | None:
+    """Redacción vigente: la última publicada entre las que ya han entrado en vigor.
+
+    El orden en que las da la API no sirve: el art. 243 LEC termina con una
+    redacción de julio de 2015 aunque rige la de octubre. Tampoco basta la fecha de
+    vigencia: una anulación del Tribunal Constitucional puede tenerla anterior.
+    """
+    current = None
+    for version in versions:
+        if version.get("fecha_vigencia", "") > today:
+            continue
+        if current is None or version.get("fecha_publicacion", "") >= current.get("fecha_publicacion", ""):
+            current = version
+    return current
+
+
+def xml_to_text(payload: bytes, today: date | None = None) -> str:
+    """Extrae el texto vigente de cada bloque, sin el estado de la API ni las notas del BOE."""
     root = ET.fromstring(payload)
-    # La API devuelve las versiones de cada bloque en orden cronológico; mezclarlas
-    # haría que una redacción derogada pareciera apoyo vigente. En una norma
-    # completa hay que hacerlo bloque a bloque para no perder artículos.
+    day = (today or date.today()).strftime("%Y%m%d")
+    data = root.find("data")
+    root = root if data is None else data
     for parent in list(root.iter()):
-        for old in parent.findall("version")[:-1]:
-            parent.remove(old)
+        versions = parent.findall("version")
+        current = _current_version(versions, day)
+        for version in versions:
+            if version is not current:
+                parent.remove(version)
+        # Las notas («Se modifica por la Ley…») no son texto de la norma y sus
+        # fechas y cifras darían apoyo falso.
+        for note in parent.findall("blockquote"):
+            parent.remove(note)
     parts = [part.strip() for part in root.itertext() if part and part.strip()]
     return "\n".join(parts)
 

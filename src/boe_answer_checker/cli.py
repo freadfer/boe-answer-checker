@@ -67,6 +67,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    try:
+        return _check(args)
+    except (LookupError, ValueError, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+
+
+def _check(args: argparse.Namespace) -> int:
     answer, question = _read_answer(args.answer)
     if args.source_file:
         source_text = Path(args.source_file).read_text(encoding="utf-8")
