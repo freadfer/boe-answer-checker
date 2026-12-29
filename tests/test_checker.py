@@ -1,7 +1,10 @@
 import io
+import json
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from datetime import date
+from pathlib import Path
 from unittest import mock
 
 from boe_answer_checker import cli
@@ -93,11 +96,31 @@ class TestVerify(unittest.TestCase):
         # Art. 573 LEC: reforma publicada que aún no está en vigor
         self.assertEqual(text(("vigente", "20000108", "20010108"), ("futura", "20261125", "20270125")), "vigente")
 
-    def test_whole_law_comparison_warns(self):
-        out = io.StringIO()
-        with mock.patch.object(cli, "fetch_text", return_value=SOURCE), redirect_stdout(out):
-            cli.main(["check", "--answer", "examples/answer-supported.json", "--boe-id", "BOE-A-1978-31229"])
-        self.assertIn("Usa --article", out.getvalue())
+    def test_whole_law_is_compared_article_by_article(self):
+        payload = (
+            '<response><data><texto>'
+            '<bloque id="ti" tipo="encabezado" titulo="TÍTULO I"><version><p>TÍTULO I</p></version></bloque>'
+            '<bloque id="a1" tipo="precepto" titulo="Artículo 1"><version>'
+            '<p>La tasación de costas podrá ser impugnada en el plazo de diez días.</p></version></bloque>'
+            '<bloque id="a2" tipo="precepto" titulo="Artículo 2"><version>'
+            '<p>El demandado contestará en el plazo de veinte días.</p></version></bloque>'
+            '</texto></data></response>'
+        ).encode()
+
+        def check(answer):
+            with mock.patch("boe_answer_checker.boe._get", return_value=payload), \
+                    tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as out:
+                path = Path(folder, "r.txt")
+                path.write_text(answer, encoding="utf-8")
+                cli.main(["check", "--answer", str(path), "--boe-id", "BOE-A-2000-323", "--json"])
+            claim = json.loads(out.getvalue())["claims"][0]
+            return claim["status"], claim["article"], claim["missing_numbers"]
+
+        self.assertEqual(check("La tasación de costas podrá ser impugnada en diez días."),
+                         ("supported", "Artículo 1", []))
+        # Los 20 días existen en la norma, pero en otro artículo
+        self.assertEqual(check("La tasación de costas podrá ser impugnada en veinte días."),
+                         ("unsupported", "Artículo 1", ["20"]))
 
     def test_api_status_and_editorial_notes_are_not_law(self):
         payload = (

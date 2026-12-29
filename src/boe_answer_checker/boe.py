@@ -117,8 +117,8 @@ def _current_version(versions: list[ET.Element], today: str) -> ET.Element | Non
     return current
 
 
-def xml_to_text(payload: bytes, today: date | None = None) -> str:
-    """Extrae el texto vigente de cada bloque, sin el estado de la API ni las notas del BOE."""
+def _current_tree(payload: bytes, today: date | None) -> ET.Element:
+    """Árbol con solo el texto vigente, sin el estado de la API ni las notas del BOE."""
     root = ET.fromstring(payload)
     day = (today or date.today()).strftime("%Y%m%d")
     data = root.find("data")
@@ -133,8 +133,33 @@ def xml_to_text(payload: bytes, today: date | None = None) -> str:
         # fechas y cifras darían apoyo falso.
         for note in parent.findall("blockquote"):
             parent.remove(note)
-    parts = [part.strip() for part in root.itertext() if part and part.strip()]
-    return "\n".join(parts)
+    return root
+
+
+def _text(element: ET.Element) -> str:
+    return "\n".join(part.strip() for part in element.itertext() if part and part.strip())
+
+
+def xml_to_text(payload: bytes, today: date | None = None) -> str:
+    """Extrae el texto vigente de una norma o de un bloque."""
+    return _text(_current_tree(payload, today))
+
+
+def xml_to_articles(payload: bytes, today: date | None = None) -> list[tuple[str, str]]:
+    """Título y texto vigente de cada artículo o disposición de una norma completa."""
+    blocks = _current_tree(payload, today).iter("bloque")
+    articles = [
+        (block.get("titulo", "").strip() or block.get("id", ""), _text(block))
+        for block in blocks
+        if block.get("tipo") == "precepto"
+    ]
+    return [(title, text) for title, text in articles if text]
+
+
+def fetch_articles(boe_id: str, timeout: float = 60.0) -> list[tuple[str, str]]:
+    """Descarga una norma completa separada por artículos."""
+    payload = _get(f"{BASE_URL}/id/{_validate_id(boe_id)}/texto", "application/xml", timeout)
+    return xml_to_articles(payload)
 
 
 def fetch_text(boe_id: str, block_id: str | None = None, timeout: float = 20.0) -> str:

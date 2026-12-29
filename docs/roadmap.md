@@ -2,7 +2,7 @@
 
 ## Próximos pasos
 
-- Comparar una respuesta con varias normas y mostrar la mejor fuente por afirmación.
+- Comparar una respuesta con varias normas a la vez y mostrar la mejor fuente por afirmación.
 - Añadir evaluación con preguntas y respuestas revisadas por juristas.
 - Detectar citas a normas derogadas o modificadas después de una fecha.
 - Exportar informes en Markdown para revisión docente o profesional.
