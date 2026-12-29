@@ -34,6 +34,8 @@ PYTHONPATH=src python -m boe_answer_checker.cli check \
   --article 14
 ```
 
+Indica siempre `--article`. Sin él se compara con la norma entera, donde casi cualquier palabra o cifra aparece en algún artículo, y un plazo inventado puede salir como apoyado.
+
 Salida JSON:
 
 ```bash

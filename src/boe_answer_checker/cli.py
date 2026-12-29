@@ -97,6 +97,11 @@ def _check(args: argparse.Namespace) -> int:
             "consulted_on": date.today().isoformat(),
             "official_url": source_label,
         }
+        if not block_id:
+            report["warning"] = (
+                "Has comparado con la norma entera: casi cualquier palabra o cifra aparece en algún "
+                "artículo, así que «apoyada» significa poco. Usa --article. " + report["warning"]
+            )
     if question:
         report["question"] = question
     if args.json:

@@ -1,6 +1,10 @@
+import io
 import unittest
+from contextlib import redirect_stdout
 from datetime import date
+from unittest import mock
 
+from boe_answer_checker import cli
 from boe_answer_checker.boe import Block, parse_index_xml, resolve_article_block, xml_to_text
 from boe_answer_checker.citations import extract_article_refs, extract_boe_ids, extract_quotes
 from boe_answer_checker.verify import extract_numbers, normalize, split_claims, verify_answer
@@ -88,6 +92,12 @@ class TestVerify(unittest.TestCase):
         self.assertEqual(text(("reforma", "20250103", "20250403"), ("anulado", "20250228", "20250228")), "anulado")
         # Art. 573 LEC: reforma publicada que aún no está en vigor
         self.assertEqual(text(("vigente", "20000108", "20010108"), ("futura", "20261125", "20270125")), "vigente")
+
+    def test_whole_law_comparison_warns(self):
+        out = io.StringIO()
+        with mock.patch.object(cli, "fetch_text", return_value=SOURCE), redirect_stdout(out):
+            cli.main(["check", "--answer", "examples/answer-supported.json", "--boe-id", "BOE-A-1978-31229"])
+        self.assertIn("Usa --article", out.getvalue())
 
     def test_api_status_and_editorial_notes_are_not_law(self):
         payload = (
