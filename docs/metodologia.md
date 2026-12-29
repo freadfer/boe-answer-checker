@@ -10,14 +10,15 @@ Una respuesta jurídica no debería aceptarse porque suena bien. Debe poder most
 2. Se separan las afirmaciones de la respuesta por frases.
 3. Se normalizan acentos, mayúsculas y puntuación.
 4. Se comparan los términos sustantivos de cada afirmación con la fuente.
-5. Se comprueba si los números de la respuesta aparecen en la fuente.
+5. Se comprueba si los números de la respuesta aparecen en la fuente, en cifra o en letra («diez días» equivale a «10 días»).
+   También si la afirmación niega lo que la frase más parecida de la fuente afirma, o al revés.
 6. Se verifica si cada cita entre comillas existe literalmente.
 7. Se clasifica cada afirmación como apoyada, a revisar o sin apoyo suficiente.
 
 ## Umbrales iniciales
 
-- **Apoyada:** cobertura textual igual o superior al 65 % y sin números ausentes.
-- **Revisar:** cobertura entre el 35 % y el 65 %.
+- **Apoyada:** cobertura textual igual o superior al 65 %, sin números ausentes y con la misma negación que la fuente.
+- **Revisar:** cobertura entre el 35 % y el 65 %, o negación distinta de la fuente.
 - **Sin apoyo:** cobertura inferior al 35 % o algún número no encontrado en la fuente.
 
 Son umbrales de triaje, no una medida de verdad jurídica. Una paráfrasis correcta puede puntuar bajo y una afirmación literal puede ser inaplicable al caso.

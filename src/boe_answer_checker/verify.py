@@ -6,7 +6,7 @@ import re
 import unicodedata
 from dataclasses import asdict, dataclass
 
-from .citations import extract_article_refs, extract_boe_ids, extract_quotes
+from .citations import ARTICLE_RE, extract_article_refs, extract_boe_ids, extract_quotes
 
 STOPWORDS = {
     "a", "al", "ante", "bajo", "como", "con", "contra", "cuando", "de", "del",
@@ -17,8 +17,24 @@ STOPWORDS = {
     "sus", "tambien", "también", "tras", "un", "una", "unas", "unos", "y", "ya",
 }
 
-NUMBER_RE = re.compile(r"\b\d+(?:[.,]\d+)?\b")
-SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]?")
+NUMBER_RE = re.compile(r"\b\d+(?:[.,]\d+)*\b")
+# Puntos que no terminan una frase: «art. 14», «núm. 3», «18.000».
+ABBREVIATION_RE = re.compile(
+    r"\b(?:arts?|núms?|nº|págs?|aps?|apdos?|párrs?|ss|cfr|sr|sra|dña|disp|adic|trans)\.(?=\s)",
+    re.IGNORECASE,
+)
+NEGATION_RE = re.compile(r"\b(?:no|nunca|jamas|tampoco|ningun|ninguna|ninguno|nadie)\b")
+NUMBER_WORDS = {
+    "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8,
+    "nueve": 9, "diez": 10, "once": 11, "doce": 12, "trece": 13, "catorce": 14,
+    "quince": 15, "dieciseis": 16, "diecisiete": 17, "dieciocho": 18, "diecinueve": 19,
+    "veinte": 20, "veintiun": 21, "veintiuno": 21, "veintidos": 22, "veintitres": 23,
+    "veinticuatro": 24, "veinticinco": 25, "veintiseis": 26, "veintisiete": 27,
+    "veintiocho": 28, "veintinueve": 29, "treinta": 30, "cuarenta": 40, "cincuenta": 50,
+    "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90, "cien": 100, "ciento": 100,
+    "doscientos": 200, "trescientos": 300, "cuatrocientos": 400, "quinientos": 500,
+    "seiscientos": 600, "setecientos": 700, "ochocientos": 800, "novecientos": 900,
+}
 TOKEN_RE = re.compile(r"[a-záéíóúüñ0-9]+")
 
 
@@ -37,13 +53,55 @@ def content_tokens(text: str) -> set[str]:
     }
 
 
+def split_sentences(text: str) -> list[str]:
+    """Separa por frases sin cortar en abreviaturas ni en puntos entre cifras."""
+    protected = ABBREVIATION_RE.sub(lambda match: match.group(0)[:-1] + "\0", text)
+    protected = re.sub(r"(?<=\d)\.(?=\d)", "\0", protected)
+    return [raw.replace("\0", ".") for raw in re.findall(r"[^.!?\n]+[.!?]?", protected)]
+
+
 def split_claims(answer: str) -> list[str]:
     claims = []
-    for raw in SENTENCE_RE.findall(answer):
+    for raw in split_sentences(answer):
         claim = raw.strip(" \t\r\n-*")
         if len(content_tokens(claim)) >= 3:
             claims.append(claim)
     return claims
+
+
+def extract_numbers(text: str) -> set[str]:
+    """Cifras del texto, también las escritas en letra: «diez días» y «10 días» dan «10»."""
+    numbers = set()
+    for value in NUMBER_RE.findall(text):
+        if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?", value):
+            value = value.replace(".", "")
+        numbers.add(value.replace(",", "."))
+    total = current = 0
+    active = False
+    words = normalize(text).split() + [""]
+    for index, word in enumerate(words):
+        if word in NUMBER_WORDS:
+            current += NUMBER_WORDS[word]
+            active = True
+        elif word == "mil":
+            total, current, active = (current or 1) * 1000, 0, True
+        elif word == "y" and active and 30 <= current % 100 <= 90 and NUMBER_WORDS.get(words[index + 1], 99) < 10:
+            continue
+        elif active:
+            numbers.add(str(total + current))
+            total, current, active = 0, 0, False
+    return numbers
+
+
+def has_negation(text: str) -> bool:
+    return bool(NEGATION_RE.search(normalize(text)))
+
+
+def negation_differs(claim: str, source: str) -> bool:
+    """¿Niega la afirmación lo que la frase más parecida de la fuente afirma, o al revés?"""
+    tokens = content_tokens(claim)
+    best = max(split_sentences(source), key=lambda s: len(tokens & content_tokens(s)), default="")
+    return has_negation(claim) != has_negation(best)
 
 
 @dataclass
@@ -60,6 +118,7 @@ class ClaimCheck:
     token_coverage: float
     missing_numbers: list[str]
     matched_terms: list[str]
+    negation_mismatch: bool = False
 
 
 def check_quotes(answer: str, source: str) -> list[QuoteCheck]:
@@ -81,7 +140,7 @@ def check_quotes(answer: str, source: str) -> list[QuoteCheck]:
 
 def check_claims(answer: str, source: str) -> list[ClaimCheck]:
     source_tokens = content_tokens(source)
-    source_numbers = set(NUMBER_RE.findall(source))
+    source_numbers = extract_numbers(source)
     checks = []
     for claim in split_claims(answer):
         tokens = content_tokens(claim)
@@ -90,16 +149,12 @@ def check_claims(answer: str, source: str) -> list[ClaimCheck]:
         # Los números de una cita BOE o de la referencia al artículo identifican
         # la fuente; no son datos sustantivos que deban aparecer en el texto.
         claim_without_citations = re.sub(r"\bBOE-A-\d{4}-\d+\b", "", claim, flags=re.IGNORECASE)
-        claim_without_citations = re.sub(
-            r"\bart(?:ículo|\.)\s*\d+(?:\s*(?:bis|ter|quater))?(?:\.\d+)*",
-            "",
-            claim_without_citations,
-            flags=re.IGNORECASE,
-        )
-        missing_numbers = sorted(set(NUMBER_RE.findall(claim_without_citations)) - source_numbers)
+        claim_without_citations = ARTICLE_RE.sub("", claim_without_citations)
+        missing_numbers = sorted(extract_numbers(claim_without_citations) - source_numbers)
+        mismatch = negation_differs(claim, source)
         if missing_numbers or coverage < 0.35:
             status = "unsupported"
-        elif coverage >= 0.65:
+        elif coverage >= 0.65 and not mismatch:
             status = "supported"
         else:
             status = "review"
@@ -110,6 +165,7 @@ def check_claims(answer: str, source: str) -> list[ClaimCheck]:
                 token_coverage=round(coverage, 3),
                 missing_numbers=missing_numbers,
                 matched_terms=matched,
+                negation_mismatch=mismatch,
             )
         )
     return checks

@@ -5,8 +5,10 @@ from __future__ import annotations
 import re
 
 BOE_ID_RE = re.compile(r"\bBOE-A-\d{4}-\d+\b", re.IGNORECASE)
+_ARTICLE_NUMBER = r"\d+(?:\s*(?:bis|ter|quater)\b)?(?:\.\d+)*"
+# Admite «art. 14», «artículo 14 bis» y listas como «arts. 394, 395 y 245».
 ARTICLE_RE = re.compile(
-    r"\bart(?:ículo|\.)\s*(\d+(?:\s*(?:bis|ter|quater))?(?:\.\d+)*)",
+    rf"\bart(?:ículos?|s?\.)\s*({_ARTICLE_NUMBER}(?:\s*(?:,|y|e|o|a)\s*{_ARTICLE_NUMBER})*)",
     re.IGNORECASE,
 )
 QUOTE_RE = re.compile(r"«([^»]{12,})»|“([^”]{12,})”|\"([^\"]{12,})\"")
@@ -26,9 +28,10 @@ def extract_article_refs(text: str) -> list[str]:
     """Devuelve referencias a artículos únicas, normalizadas sin espacios."""
     seen: list[str] = []
     for match in ARTICLE_RE.finditer(text):
-        value = re.sub(r"\s+", " ", match.group(1).strip().lower())
-        if value not in seen:
-            seen.append(value)
+        for number in re.findall(_ARTICLE_NUMBER, match.group(1), re.IGNORECASE):
+            value = re.sub(r"\s+", " ", number.strip().lower())
+            if value not in seen:
+                seen.append(value)
     return seen
 
 

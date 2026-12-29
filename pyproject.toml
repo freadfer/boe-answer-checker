@@ -8,7 +8,7 @@ version = "0.2.0"
 description = "Verifica respuestas jurídicas españolas contra legislación consolidada del BOE"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 authors = [{ name = "freadfer" }]
 keywords = ["boe", "legal-tech", "spain", "ai-governance", "verification"]
 

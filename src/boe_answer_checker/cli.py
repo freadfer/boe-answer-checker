@@ -41,6 +41,8 @@ def _print_human(report: dict, question: str | None) -> None:
         extra = ""
         if claim["missing_numbers"]:
             extra = f" | números no hallados: {', '.join(claim['missing_numbers'])}"
+        if claim["negation_mismatch"]:
+            extra += " | la negación no coincide con la fuente"
         print(f"- [{labels[claim['status']]} {claim['token_coverage']:.0%}] {claim['claim']}{extra}")
     print(f"\n{report['warning']}")
 
