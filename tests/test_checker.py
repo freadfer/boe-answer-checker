@@ -2,7 +2,7 @@ import unittest
 
 from boe_answer_checker.boe import parse_index_xml, resolve_article_block, xml_to_text
 from boe_answer_checker.citations import extract_article_refs, extract_boe_ids, extract_quotes
-from boe_answer_checker.verify import normalize, verify_answer
+from boe_answer_checker.verify import extract_numbers, normalize, split_claims, verify_answer
 
 SOURCE = (
     "Los españoles son iguales ante la ley, sin que pueda prevalecer discriminación "
@@ -65,6 +65,37 @@ class TestVerify(unittest.TestCase):
         self.assertEqual(resolve_article_block(blocks, "14 bis").id, "a14bis")
         with self.assertRaises(LookupError):
             resolve_article_block(blocks, "99")
+
+    def test_whole_law_keeps_every_block(self):
+        payload = (
+            b"<texto><bloque><version><p>Uno viejo</p></version><version><p>Uno vigente</p></version></bloque>"
+            b"<bloque><version><p>Dos vigente</p></version></bloque></texto>"
+        )
+        self.assertEqual(xml_to_text(payload), "Uno vigente\nDos vigente")
+
+
+class TestFalsosResultados(unittest.TestCase):
+    def test_negated_claim_is_not_supported(self):
+        claim = verify_answer("Los españoles no son iguales ante la ley.", SOURCE)["claims"][0]
+        self.assertEqual(claim["status"], "review")
+        self.assertTrue(claim["negation_mismatch"])
+
+    def test_abbreviations_and_thousands_do_not_split_claims(self):
+        text = "Conforme al art. 394.3 de la LEC, la cuantía máxima será de 18.000 euros."
+        self.assertEqual(split_claims(text), [text])
+
+    def test_numbers_in_words_match_digits(self):
+        self.assertEqual(extract_numbers("veinte días y cuarenta y cinco euros"), {"20", "45"})
+        self.assertEqual(extract_numbers("seis mil quinientos euros"), extract_numbers("6.500 euros"))
+        source = "La parte podrá impugnar la tasación en el plazo de diez días."
+        ok = verify_answer("La parte podrá impugnar la tasación en 10 días.", source)["claims"][0]
+        bad = verify_answer("La parte podrá impugnar la tasación en veinte días.", source)["claims"][0]
+        self.assertEqual((ok["status"], ok["missing_numbers"]), ("supported", []))
+        self.assertEqual((bad["status"], bad["missing_numbers"]), ("unsupported", ["20"]))
+
+    def test_article_lists(self):
+        self.assertEqual(extract_article_refs("arts. 394, 395 y 245 LEC; artículos 14 bis y 15"),
+                         ["394", "395", "245", "14 bis", "15"])
 
 
 if __name__ == "__main__":

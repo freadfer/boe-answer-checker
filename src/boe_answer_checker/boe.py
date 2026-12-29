@@ -81,18 +81,14 @@ def fetch_index(boe_id: str, timeout: float = 20.0) -> list[Block]:
 
 
 def xml_to_text(payload: bytes) -> str:
-    """Extrae texto legible, usando solo la última versión de cada bloque."""
+    """Extrae texto legible, con solo la última versión de cada bloque."""
     root = ET.fromstring(payload)
-    versions = list(root.iter("version"))
-    if versions:
-        # La API devuelve las versiones en orden cronológico; mezclarlas
-        # haría que una redacción derogada pareciera apoyo vigente.
-        parts = [
-            part.strip()
-            for part in versions[-1].itertext()
-            if part and part.strip()
-        ]
-        return "\n".join(parts)
+    # La API devuelve las versiones de cada bloque en orden cronológico; mezclarlas
+    # haría que una redacción derogada pareciera apoyo vigente. En una norma
+    # completa hay que hacerlo bloque a bloque para no perder artículos.
+    for parent in list(root.iter()):
+        for old in parent.findall("version")[:-1]:
+            parent.remove(old)
     parts = [part.strip() for part in root.itertext() if part and part.strip()]
     return "\n".join(parts)
 
