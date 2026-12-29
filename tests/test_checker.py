@@ -1,6 +1,14 @@
+import io
+import json
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from datetime import date
+from pathlib import Path
+from unittest import mock
 
-from boe_answer_checker.boe import parse_index_xml, resolve_article_block, xml_to_text
+from boe_answer_checker import cli
+from boe_answer_checker.boe import Block, parse_index_xml, resolve_article_block, xml_to_text
 from boe_answer_checker.citations import extract_article_refs, extract_boe_ids, extract_quotes
 from boe_answer_checker.verify import extract_numbers, normalize, split_claims, verify_answer
 
@@ -72,6 +80,62 @@ class TestVerify(unittest.TestCase):
             b"<bloque><version><p>Dos vigente</p></version></bloque></texto>"
         )
         self.assertEqual(xml_to_text(payload), "Uno vigente\nDos vigente")
+
+    def test_choice_of_version_follows_real_boe_cases(self):
+        def text(*versions):
+            xml = "".join(
+                f'<version fecha_publicacion="{p}" fecha_vigencia="{v}"><p>{name}</p></version>'
+                for name, p, v in versions
+            )
+            return xml_to_text(f"<bloque>{xml}</bloque>".encode(), date(2026, 12, 29))
+
+        # Art. 243 LEC: la redacción de octubre de 2015 va antes que la de julio
+        self.assertEqual(text(("octubre", "20151006", "20151007"), ("julio", "20150722", "20151001")), "octubre")
+        # Art. 439 LEC: anulación publicada después, con vigencia anterior
+        self.assertEqual(text(("reforma", "20250103", "20250403"), ("anulado", "20250228", "20250228")), "anulado")
+        # Art. 573 LEC: reforma publicada que aún no está en vigor
+        self.assertEqual(text(("vigente", "20000108", "20010108"), ("futura", "20261125", "20270125")), "vigente")
+
+    def test_whole_law_is_compared_article_by_article(self):
+        payload = (
+            '<response><data><texto>'
+            '<bloque id="ti" tipo="encabezado" titulo="TÍTULO I"><version><p>TÍTULO I</p></version></bloque>'
+            '<bloque id="a1" tipo="precepto" titulo="Artículo 1"><version>'
+            '<p>La tasación de costas podrá ser impugnada en el plazo de diez días.</p></version></bloque>'
+            '<bloque id="a2" tipo="precepto" titulo="Artículo 2"><version>'
+            '<p>El demandado contestará en el plazo de veinte días.</p></version></bloque>'
+            '</texto></data></response>'
+        ).encode()
+
+        def check(answer):
+            with mock.patch("boe_answer_checker.boe._get", return_value=payload), \
+                    tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as out:
+                path = Path(folder, "r.txt")
+                path.write_text(answer, encoding="utf-8")
+                cli.main(["check", "--answer", str(path), "--boe-id", "BOE-A-2000-323", "--json"])
+            claim = json.loads(out.getvalue())["claims"][0]
+            return claim["status"], claim["article"], claim["missing_numbers"]
+
+        self.assertEqual(check("La tasación de costas podrá ser impugnada en diez días."),
+                         ("supported", "Artículo 1", []))
+        # Los 20 días existen en la norma, pero en otro artículo
+        self.assertEqual(check("La tasación de costas podrá ser impugnada en veinte días."),
+                         ("unsupported", "Artículo 1", ["20"]))
+
+    def test_api_status_and_editorial_notes_are_not_law(self):
+        payload = (
+            b"<response><status><code>200</code><text>ok</text></status><data><bloque><version>"
+            b"<p>Texto</p><blockquote><p>Se modifica por la Ley 42/2015</p></blockquote>"
+            b"</version></bloque></data></response>"
+        )
+        self.assertEqual(xml_to_text(payload), "Texto")
+
+    def test_resolves_titles_written_in_words(self):
+        titles = ["Artículo primero", "Artículo ciento uno", "Artículo ciento ochenta y tres",
+                  "Artículo veintidós quáter"]
+        blocks = [Block(str(i), title) for i, title in enumerate(titles)]
+        found = [resolve_article_block(blocks, a).id for a in ("1", "101", "183", "22 quater")]
+        self.assertEqual(found, ["0", "1", "2", "3"])
 
 
 class TestFalsosResultados(unittest.TestCase):

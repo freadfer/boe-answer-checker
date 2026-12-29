@@ -9,7 +9,7 @@ from pathlib import Path
 
 from datetime import date
 
-from .boe import fetch_index, fetch_text, official_url, resolve_article_block
+from .boe import fetch_articles, fetch_index, fetch_text, official_url, resolve_article_block
 from .verify import verify_answer
 
 
@@ -41,6 +41,8 @@ def _print_human(report: dict, question: str | None) -> None:
         extra = ""
         if claim["missing_numbers"]:
             extra = f" | números no hallados: {', '.join(claim['missing_numbers'])}"
+        if claim["article"]:
+            extra += f" | contrastada con: {claim['article']}"
         if claim["negation_mismatch"]:
             extra += " | la negación no coincide con la fuente"
         print(f"- [{labels[claim['status']]} {claim['token_coverage']:.0%}] {claim['claim']}{extra}")
@@ -67,7 +69,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    try:
+        return _check(args)
+    except (LookupError, ValueError, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+
+
+def _check(args: argparse.Namespace) -> int:
     answer, question = _read_answer(args.answer)
+    articles = None
     if args.source_file:
         source_text = Path(args.source_file).read_text(encoding="utf-8")
         source_label = args.source_file
@@ -78,9 +89,13 @@ def main(argv: list[str] | None = None) -> int:
             block = resolve_article_block(fetch_index(args.boe_id), args.article)
             block_id = block.id
             article = args.article
-        source_text = fetch_text(args.boe_id, block_id)
+        if block_id:
+            source_text = fetch_text(args.boe_id, block_id)
+        else:
+            articles = fetch_articles(args.boe_id)
+            source_text = "\n".join(text for _, text in articles)
         source_label = official_url(args.boe_id)
-    report = verify_answer(answer, source_text, source_label)
+    report = verify_answer(answer, source_text, source_label, articles)
     if not args.source_file:
         report["boe"] = {
             "id": args.boe_id.upper(),
@@ -89,6 +104,11 @@ def main(argv: list[str] | None = None) -> int:
             "consulted_on": date.today().isoformat(),
             "official_url": source_label,
         }
+        if articles:
+            report["warning"] = (
+                "Cada afirmación se ha contrastado con el artículo más parecido de la norma; "
+                "comprueba que sea el que corresponde o indícalo con --article. " + report["warning"]
+            )
     if question:
         report["question"] = question
     if args.json:

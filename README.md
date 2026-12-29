@@ -34,6 +34,8 @@ PYTHONPATH=src python -m boe_answer_checker.cli check \
   --article 14
 ```
 
+Sin `--article` se descarga la norma entera y cada afirmación se contrasta con el artículo que más se le parece, que aparece en el informe. Comprueba que sea el correcto.
+
 Salida JSON:
 
 ```bash

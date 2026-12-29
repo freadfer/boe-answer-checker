@@ -45,11 +45,14 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9ñ ]+", " ", without_marks)).strip()
 
 
+NORMALIZED_STOPWORDS = {normalize(word) for word in STOPWORDS}
+
+
 def content_tokens(text: str) -> set[str]:
     return {
         token
         for token in TOKEN_RE.findall(text.lower())
-        if len(token) > 2 and normalize(token) not in {normalize(word) for word in STOPWORDS}
+        if len(token) > 2 and normalize(token) not in NORMALIZED_STOPWORDS
     }
 
 
@@ -97,10 +100,10 @@ def has_negation(text: str) -> bool:
     return bool(NEGATION_RE.search(normalize(text)))
 
 
-def negation_differs(claim: str, source: str) -> bool:
+def negation_differs(claim: str, source_sentences: list[tuple[str, set[str]]]) -> bool:
     """¿Niega la afirmación lo que la frase más parecida de la fuente afirma, o al revés?"""
     tokens = content_tokens(claim)
-    best = max(split_sentences(source), key=lambda s: len(tokens & content_tokens(s)), default="")
+    best, _ = max(source_sentences, key=lambda item: len(tokens & item[1]), default=("", set()))
     return has_negation(claim) != has_negation(best)
 
 
@@ -119,6 +122,7 @@ class ClaimCheck:
     missing_numbers: list[str]
     matched_terms: list[str]
     negation_mismatch: bool = False
+    article: str | None = None
 
 
 def check_quotes(answer: str, source: str) -> list[QuoteCheck]:
@@ -138,42 +142,74 @@ def check_quotes(answer: str, source: str) -> list[QuoteCheck]:
     return checks
 
 
-def check_claims(answer: str, source: str) -> list[ClaimCheck]:
-    source_tokens = content_tokens(source)
-    source_numbers = extract_numbers(source)
-    checks = []
-    for claim in split_claims(answer):
-        tokens = content_tokens(claim)
-        matched = sorted(tokens & source_tokens)
-        coverage = len(matched) / len(tokens) if tokens else 0.0
-        # Los números de una cita BOE o de la referencia al artículo identifican
-        # la fuente; no son datos sustantivos que deban aparecer en el texto.
-        claim_without_citations = re.sub(r"\bBOE-A-\d{4}-\d+\b", "", claim, flags=re.IGNORECASE)
-        claim_without_citations = ARTICLE_RE.sub("", claim_without_citations)
-        missing_numbers = sorted(extract_numbers(claim_without_citations) - source_numbers)
-        mismatch = negation_differs(claim, source)
-        if missing_numbers or coverage < 0.35:
-            status = "unsupported"
-        elif coverage >= 0.65 and not mismatch:
-            status = "supported"
-        else:
-            status = "review"
-        checks.append(
-            ClaimCheck(
-                claim=claim,
-                status=status,
-                token_coverage=round(coverage, 3),
-                missing_numbers=missing_numbers,
-                matched_terms=matched,
-                negation_mismatch=mismatch,
-            )
-        )
-    return checks
+class _Source:
+    """Un texto de referencia ya analizado; `article` es su título si es parte de una norma."""
+
+    def __init__(self, text: str, article: str | None = None):
+        self.article = article
+        self.tokens = content_tokens(text)
+        self.numbers = extract_numbers(text)
+        self.sentences = [(sentence, content_tokens(sentence)) for sentence in split_sentences(text)]
 
 
-def verify_answer(answer: str, source: str, source_label: str = "fuente") -> dict:
-    """Compara una respuesta con una fuente y devuelve un informe serializable."""
-    claims = check_claims(answer, source)
+def _check_claim(claim: str, source: _Source) -> ClaimCheck:
+    # La cita BOE y la referencia al artículo identifican la fuente; ni sus
+    # palabras ni sus números son contenido que deba aparecer en el texto.
+    content = re.sub(r"\bBOE-A-\d{4}-\d+\b", "", claim, flags=re.IGNORECASE)
+    content = ARTICLE_RE.sub("", content)
+    tokens = content_tokens(content)
+    matched = sorted(tokens & source.tokens)
+    coverage = len(matched) / len(tokens) if tokens else 0.0
+    missing_numbers = sorted(extract_numbers(content) - source.numbers)
+    mismatch = negation_differs(claim, source.sentences)
+    if missing_numbers or coverage < 0.35:
+        status = "unsupported"
+    elif coverage >= 0.65 and not mismatch:
+        status = "supported"
+    else:
+        status = "review"
+    return ClaimCheck(
+        claim=claim,
+        status=status,
+        token_coverage=round(coverage, 3),
+        missing_numbers=missing_numbers,
+        matched_terms=matched,
+        negation_mismatch=mismatch,
+        article=source.article,
+    )
+
+
+def _closest(claim: str, sources: list[_Source]) -> ClaimCheck:
+    """Contrasta con el artículo que más se parece, no con el que mejor nota daría."""
+    if len(sources) == 1:
+        return _check_claim(claim, sources[0])
+    tokens = content_tokens(ARTICLE_RE.sub("", claim))
+    overlap = [len(tokens & source.tokens) for source in sources]
+    best = max(overlap)
+    checks = [_check_claim(claim, source) for source, value in zip(sources, overlap) if value == best]
+    order = {"supported": 0, "review": 1, "unsupported": 2}
+    return min(checks, key=lambda check: order[check.status])
+
+
+def check_claims(
+    answer: str, source: str, articles: list[tuple[str, str]] | None = None
+) -> list[ClaimCheck]:
+    sources = [_Source(text, title) for title, text in articles or []] or [_Source(source)]
+    return [_closest(claim, sources) for claim in split_claims(answer)]
+
+
+def verify_answer(
+    answer: str,
+    source: str,
+    source_label: str = "fuente",
+    articles: list[tuple[str, str]] | None = None,
+) -> dict:
+    """Compara una respuesta con una fuente y devuelve un informe serializable.
+
+    Con `articles` (título y texto) cada afirmación se contrasta solo con el
+    artículo más parecido: en una ley entera casi cualquier cifra aparece en algún sitio.
+    """
+    claims = check_claims(answer, source, articles)
     quotes = check_quotes(answer, source)
     counts = {"supported": 0, "review": 0, "unsupported": 0}
     for claim in claims:
