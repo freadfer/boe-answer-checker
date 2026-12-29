@@ -78,4 +78,4 @@ An open-source checker for Spanish legal answers. It compares claims and quotati
 
 ## Licencia
 
-MIT. Consulta [LICENSE](LICENSE).
+Apache-2.0. Consulta [LICENSE](LICENSE).
