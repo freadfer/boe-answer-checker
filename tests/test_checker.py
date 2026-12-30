@@ -12,6 +12,7 @@ from boe_answer_checker.boe import Block, parse_index_xml, resolve_article_block
 from boe_answer_checker.citations import extract_article_refs, extract_boe_ids, extract_quotes
 from boe_answer_checker.verify import extract_numbers, normalize, split_claims, verify_answer
 
+ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (
     "Los españoles son iguales ante la ley, sin que pueda prevalecer discriminación "
     "alguna por razón de nacimiento, raza, sexo, religión, opinión o cualquier otra "
@@ -160,6 +161,36 @@ class TestFalsosResultados(unittest.TestCase):
     def test_article_lists(self):
         self.assertEqual(extract_article_refs("arts. 394, 395 y 245 LEC; artículos 14 bis y 15"),
                          ["394", "395", "245", "14 bis", "15"])
+
+
+class TestArticuloCitado(unittest.TestCase):
+    ARTICLES = [
+        ("Artículo 1", "La tasación se trasladará a las partes por plazo común de diez días."),
+        ("Artículo dos", "El recurso se interpondrá en veinte días ante el tribunal."),
+    ]
+
+    def claim(self, text):
+        return verify_answer(text, "", articles=self.ARTICLES)["claims"][0]
+
+    def test_wrong_article_is_not_hidden_by_a_better_match(self):
+        text = "La tasación se trasladará a las partes por plazo común de diez días"
+        self.assertEqual(self.claim(text)["status"], "supported")
+        self.assertEqual(self.claim(f"{text} (art. 1.3)")["status"], "supported")
+        wrong = self.claim(f"{text} (art. 2)")
+        self.assertEqual((wrong["status"], wrong["article"]), ("unsupported", "Artículo dos"))
+
+    def test_article_not_in_the_law_needs_review(self):
+        check = self.claim("La tasación se trasladará a las partes por plazo común de diez días (art. 99)")
+        self.assertEqual(check["status"], "review")
+        self.assertTrue(check["cited_article_missing"])
+
+    def test_markdown_report(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            cli.main(["check", "--answer", str(ROOT / "examples/answer-unsupported.json"),
+                      "--source-file", str(ROOT / "examples/source-constitucion-art14.txt"), "--markdown"])
+        self.assertIn("| Resultado | Afirmación | Observaciones |", out.getvalue())
+        self.assertIn("| Sin apoyo |", out.getvalue())
 
 
 if __name__ == "__main__":

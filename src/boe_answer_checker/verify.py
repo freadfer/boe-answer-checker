@@ -6,7 +6,8 @@ import re
 import unicodedata
 from dataclasses import asdict, dataclass
 
-from .citations import ARTICLE_RE, extract_article_refs, extract_boe_ids, extract_quotes
+from .boe import is_article
+from .citations import ARTICLE_RE, NUMBER_WORDS, extract_article_refs, extract_boe_ids, extract_quotes
 
 STOPWORDS = {
     "a", "al", "ante", "bajo", "como", "con", "contra", "cuando", "de", "del",
@@ -24,17 +25,6 @@ ABBREVIATION_RE = re.compile(
     re.IGNORECASE,
 )
 NEGATION_RE = re.compile(r"\b(?:no|nunca|jamas|tampoco|ningun|ninguna|ninguno|nadie)\b")
-NUMBER_WORDS = {
-    "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8,
-    "nueve": 9, "diez": 10, "once": 11, "doce": 12, "trece": 13, "catorce": 14,
-    "quince": 15, "dieciseis": 16, "diecisiete": 17, "dieciocho": 18, "diecinueve": 19,
-    "veinte": 20, "veintiun": 21, "veintiuno": 21, "veintidos": 22, "veintitres": 23,
-    "veinticuatro": 24, "veinticinco": 25, "veintiseis": 26, "veintisiete": 27,
-    "veintiocho": 28, "veintinueve": 29, "treinta": 30, "cuarenta": 40, "cincuenta": 50,
-    "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90, "cien": 100, "ciento": 100,
-    "doscientos": 200, "trescientos": 300, "cuatrocientos": 400, "quinientos": 500,
-    "seiscientos": 600, "setecientos": 700, "ochocientos": 800, "novecientos": 900,
-}
 TOKEN_RE = re.compile(r"[a-záéíóúüñ0-9]+")
 
 
@@ -123,6 +113,7 @@ class ClaimCheck:
     matched_terms: list[str]
     negation_mismatch: bool = False
     article: str | None = None
+    cited_article_missing: bool = False
 
 
 def check_quotes(answer: str, source: str) -> list[QuoteCheck]:
@@ -180,9 +171,25 @@ def _check_claim(claim: str, source: _Source) -> ClaimCheck:
 
 
 def _closest(claim: str, sources: list[_Source]) -> ClaimCheck:
-    """Contrasta con el artículo que más se parece, no con el que mejor nota daría."""
+    """Contrasta con el artículo que cita la afirmación; si no cita, con el que más se parece.
+
+    No elige el que mejor nota daría: una cita equivocada debe quedar a la vista.
+    """
     if len(sources) == 1:
         return _check_claim(claim, sources[0])
+    # «244.1» es el apartado 1 del 244, salvo que la norma tenga un artículo así titulado.
+    cited, named = [], [source for source in sources if source.article]
+    refs = extract_article_refs(claim)
+    for ref in refs:
+        found = [s for s in named if is_article(s.article, ref)]
+        cited += found or [s for s in named if is_article(s.article, ref.split(".")[0])]
+    if refs and not cited:
+        check = _closest(ARTICLE_RE.sub("", claim), sources)
+        check.claim, check.cited_article_missing = claim, True
+        if check.status == "supported":
+            check.status = "review"
+        return check
+    sources = cited or sources
     tokens = content_tokens(ARTICLE_RE.sub("", claim))
     overlap = [len(tokens & source.tokens) for source in sources]
     best = max(overlap)

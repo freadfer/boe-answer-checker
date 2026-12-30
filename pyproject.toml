@@ -1,14 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "boe-answer-checker"
-version = "0.2.0"
+version = "0.3.0"
 description = "Verifica respuestas jurídicas españolas contra legislación consolidada del BOE"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
 authors = [{ name = "freadfer" }]
 keywords = ["boe", "legal-tech", "spain", "ai-governance", "verification"]
 
