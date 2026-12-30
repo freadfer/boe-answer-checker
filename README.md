@@ -1,4 +1,4 @@
-# BOE Answer Checker
+# BOE Answer Checker for Spanish Law
 
 [![Tests](https://github.com/freadfer/boe-answer-checker/actions/workflows/tests.yml/badge.svg)](https://github.com/freadfer/boe-answer-checker/actions/workflows/tests.yml)
 
@@ -83,3 +83,8 @@ An open-source checker for Spanish legal answers. It compares claims and quotati
 ## Licencia
 
 Apache-2.0. Consulta [LICENSE](LICENSE).
+
+## Contribuir / Contributing
+
+**Good first issues:** busca la etiqueta `good first issue`. Titular en inglés y detalle en español. Sin datos reales ni de clientes: solo ejemplos sintéticos o anonimizados.
+
