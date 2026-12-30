@@ -21,6 +21,43 @@ def _read_answer(path: str) -> tuple[str, str | None]:
     return text, None
 
 
+LABELS = {"supported": "APOYADA", "review": "REVISAR", "unsupported": "SIN APOYO"}
+
+
+def _notes(claim: dict) -> list[str]:
+    notes = []
+    if claim["cited_article_missing"]:
+        notes.append("el artículo citado no está en esta norma")
+    if claim["missing_numbers"]:
+        notes.append(f"números no hallados: {', '.join(claim['missing_numbers'])}")
+    if claim["article"]:
+        notes.append(f"contrastada con: {claim['article']}")
+    if claim["negation_mismatch"]:
+        notes.append("la negación no coincide con la fuente")
+    return notes
+
+
+def _markdown(report: dict, question: str | None) -> str:
+    """Informe para guardar en el expediente o pegar en un documento."""
+    def cell(text: str) -> str:
+        return " ".join(text.split()).replace("|", "\\|")
+
+    lines = ["# Informe de contraste con el BOE", ""]
+    if question:
+        lines += [f"**Pregunta:** {cell(question)}", ""]
+    lines += [f"**Fuente:** {report['source']}", ""]
+    if "boe" in report:
+        lines += [f"**Consultada el:** {report['boe']['consulted_on']}", ""]
+    lines += ["| Resultado | Afirmación | Observaciones |", "|---|---|---|"]
+    for claim in report["claims"]:
+        notes = "; ".join(_notes(claim))
+        lines.append(f"| {LABELS[claim['status']].capitalize()} | {cell(claim['claim'])} | {cell(notes)} |")
+    for quote in report["quotes"]:
+        mark = "Cita literal" if quote["exact_match"] else "Cita no literal"
+        lines.append(f"| {mark} | {cell(quote['quote'])} | |")
+    return "\n".join([*lines, "", report["warning"]])
+
+
 def _print_human(report: dict, question: str | None) -> None:
     if question:
         print(f"Pregunta: {question}\n")
@@ -36,16 +73,9 @@ def _print_human(report: dict, question: str | None) -> None:
     for quote in report["quotes"]:
         mark = "exacta" if quote["exact_match"] else "no exacta"
         print(f"- Cita {mark} ({quote['token_coverage']:.0%}): {quote['quote']}")
-    labels = {"supported": "APOYADA", "review": "REVISAR", "unsupported": "SIN APOYO"}
     for claim in report["claims"]:
-        extra = ""
-        if claim["missing_numbers"]:
-            extra = f" | números no hallados: {', '.join(claim['missing_numbers'])}"
-        if claim["article"]:
-            extra += f" | contrastada con: {claim['article']}"
-        if claim["negation_mismatch"]:
-            extra += " | la negación no coincide con la fuente"
-        print(f"- [{labels[claim['status']]} {claim['token_coverage']:.0%}] {claim['claim']}{extra}")
+        extra = "".join(f" | {note}" for note in _notes(claim))
+        print(f"- [{LABELS[claim['status']]} {claim['token_coverage']:.0%}] {claim['claim']}{extra}")
     print(f"\n{report['warning']}")
 
 
@@ -63,7 +93,9 @@ def build_parser() -> argparse.ArgumentParser:
     selector = check.add_mutually_exclusive_group()
     selector.add_argument("--block", help="Bloque del BOE, por ejemplo a14")
     selector.add_argument("--article", help="Artículo a resolver desde el índice, por ejemplo 14 o '14 bis'")
-    check.add_argument("--json", action="store_true", help="Salida JSON")
+    output = check.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="Salida JSON")
+    output.add_argument("--markdown", action="store_true", help="Informe en Markdown para guardar")
     return parser
 
 
@@ -106,13 +138,15 @@ def _check(args: argparse.Namespace) -> int:
         }
         if articles:
             report["warning"] = (
-                "Cada afirmación se ha contrastado con el artículo más parecido de la norma; "
+                "Cada afirmación se ha contrastado con el artículo que cita o, si no cita ninguno, con el más parecido; "
                 "comprueba que sea el que corresponde o indícalo con --article. " + report["warning"]
             )
     if question:
         report["question"] = question
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
+    elif args.markdown:
+        print(_markdown(report, question))
     else:
         _print_human(report, question)
     return 0

@@ -19,10 +19,16 @@ Una respuesta jurídica no debería aceptarse porque suena bien. Debe poder most
 
 La API devuelve todas las redacciones de cada artículo. Se usa la última publicada entre las que ya han entrado en vigor, y se descartan las notas editoriales del BOE. Si dos reformas se solapan, compruébalo en el BOE: la elección es automática.
 
+## Qué artículo se compara
+
+Con una norma entera, cada afirmación se contrasta con el artículo que ella misma cita, aunque otro se parezca más: así una cita equivocada queda a la vista. Si no cita ninguno, se usa el más parecido. Si el artículo citado no está en la norma, el resultado nunca es «apoyada».
+
+Si la afirmación cita un artículo de otra ley, se comparará por error con el del mismo número: contrasta cada norma por separado.
+
 ## Umbrales iniciales
 
 - **Apoyada:** cobertura textual igual o superior al 65 %, sin números ausentes y con la misma negación que la fuente.
-- **Revisar:** cobertura entre el 35 % y el 65 %, o negación distinta de la fuente.
+- **Revisar:** cobertura entre el 35 % y el 65 %, negación distinta de la fuente o artículo citado que no está en la norma.
 - **Sin apoyo:** cobertura inferior al 35 % o algún número no encontrado en la fuente.
 
 Son umbrales de triaje, no una medida de verdad jurídica. Una paráfrasis correcta puede puntuar bajo y una afirmación literal puede ser inaplicable al caso.

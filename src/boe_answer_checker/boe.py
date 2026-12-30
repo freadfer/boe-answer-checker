@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date
 
-from .verify import NUMBER_WORDS
+from .citations import NUMBER_WORDS
 
 BASE_URL = "https://www.boe.es/datosabiertos/api/legislacion-consolidada"
 BOE_ID_RE = re.compile(r"^BOE-A-\d{4}-\d+$")
@@ -28,7 +28,7 @@ def _get(url: str, accept: str, timeout: float = 20.0) -> bytes:
         url,
         headers={
             "Accept": accept,
-            "User-Agent": "boe-answer-checker/0.1 (+https://github.com/freadfer/boe-answer-checker)",
+            "User-Agent": "boe-answer-checker (+https://github.com/freadfer/boe-answer-checker)",
         },
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - URL oficial fija
@@ -85,12 +85,17 @@ def _title_in_digits(title: str) -> str:
     return " ".join(["articulo", *([str(total)] if total else []), *rest])
 
 
+def is_article(title: str, article: str) -> bool:
+    """¿Es «title» el título del artículo «14» o «14 bis»?"""
+    wanted = _normalize_label(f"articulo {article}")
+    label = _normalize_label(title)
+    return label == wanted or (label.startswith("articulo ") and _title_in_digits(title) == wanted)
+
+
 def resolve_article_block(blocks: list[Block], article: str) -> Block:
     """Resuelve «14» o «14 bis» al bloque cuyo título es ese artículo."""
-    wanted = _normalize_label(f"articulo {article}")
     for block in blocks:
-        label = _normalize_label(block.title)
-        if label == wanted or (label.startswith("articulo ") and _title_in_digits(block.title) == wanted):
+        if is_article(block.title, article):
             return block
     raise LookupError(f"No se encontró el artículo {article} en el índice del BOE")
 
